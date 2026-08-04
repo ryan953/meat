@@ -93,6 +93,54 @@ func TestNewAnthropicFromEnv_PrefersExplicitKey(t *testing.T) {
 	}
 }
 
+func TestNewAnthropicFromEnv_BaseURLFallsBackToOpenRouterKey(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("ANTHROPIC_BASE_URL", "https://openrouter.ai/api")
+	t.Setenv("OPENROUTER_API_KEY", "sk-or-explicit")
+
+	m, err := NewAnthropicFromEnv(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.APIKey != "sk-or-explicit" {
+		t.Errorf("APIKey = %q, want sk-or-explicit", m.APIKey)
+	}
+	if m.BaseURL != "https://openrouter.ai/api" {
+		t.Errorf("BaseURL = %q, want https://openrouter.ai/api", m.BaseURL)
+	}
+}
+
+func TestNewAnthropicFromEnv_ExplicitKeyBeatsOpenRouterFallback(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "sk-explicit")
+	t.Setenv("ANTHROPIC_BASE_URL", "https://openrouter.ai/api")
+	t.Setenv("OPENROUTER_API_KEY", "sk-or-explicit")
+
+	m, err := NewAnthropicFromEnv(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.APIKey != "sk-explicit" {
+		t.Errorf("APIKey = %q, want sk-explicit (explicit ANTHROPIC_API_KEY wins)", m.APIKey)
+	}
+}
+
+func TestNewAnthropicFromEnv_OpenRouterKeyIgnoredWithoutBaseURL(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("ANTHROPIC_BASE_URL", "")
+	t.Setenv("OPENROUTER_API_KEY", "sk-or-explicit")
+	t.Setenv("MEAT_MODEL", "")
+	old := exeDevMarkerPath
+	exeDevMarkerPath = filepath.Join(t.TempDir(), "nope")
+	t.Cleanup(func() { exeDevMarkerPath = old })
+
+	// No ANTHROPIC_BASE_URL means no signal the caller wants an
+	// Anthropic-compatible third-party endpoint, so OPENROUTER_API_KEY must
+	// not be used implicitly.
+	if _, err := NewAnthropicFromEnv(context.Background(), ""); err == nil {
+		t.Errorf("want error: OPENROUTER_API_KEY alone should not satisfy Anthropic credentials")
+	}
+}
+
 func TestNewAnthropicFromEnv_FallsBackToGateway(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("ANTHROPIC_BASE_URL", "")

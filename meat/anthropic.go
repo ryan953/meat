@@ -40,6 +40,10 @@ const implicitGatewayKey = "implicit"
 //
 // Resolution order:
 //  1. If ANTHROPIC_API_KEY (or ANTHROPIC_BASE_URL) is set, use it directly.
+//     If only ANTHROPIC_BASE_URL is set (no key), fall back to
+//     OPENROUTER_API_KEY — OpenRouter's Anthropic-compatible endpoint
+//     (https://openrouter.ai/api) accepts an OpenRouter key over the same
+//     x-api-key header Anthropic itself expects.
 //  2. Otherwise, on an exe.dev VM with an attached "llm" integration, route
 //     through the gateway at https://<llm-host>/anthropic with managed creds.
 //  3. Otherwise, error.
@@ -50,6 +54,9 @@ func NewAnthropicFromEnv(ctx context.Context, model string) (*AnthropicModel, er
 
 	key := os.Getenv("ANTHROPIC_API_KEY")
 	baseURL := os.Getenv("ANTHROPIC_BASE_URL")
+	if key == "" && baseURL != "" {
+		key = os.Getenv("OPENROUTER_API_KEY")
+	}
 	if key != "" || baseURL != "" {
 		return &AnthropicModel{APIKey: key, Model: model, BaseURL: baseURL}, nil
 	}
